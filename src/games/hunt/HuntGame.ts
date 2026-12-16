@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../../core/stage';
 import type { GameContext } from '../types';
-import { createComposer, createMotes, glowSprite, mesh, SparkleBurst, starSprite, toon } from '../../core/threekit';
+import { createComposer, createMotes, glowSprite, mesh, resizeComposer, SparkleBurst, starSprite, toon } from '../../core/threekit';
 import {
   PALETTE,
   createFlower,
@@ -1233,8 +1233,7 @@ export class HuntGame implements Game {
     this.camera.aspect = aspect;
     this.camera.fov = lerp(46, 52, this.fit);
     this.camera.updateProjectionMatrix();
-    this.composer.setSize(w, h);
-    this.bloom.setSize(w, h);
+    resizeComposer(this.composer, this.bloom, this.ctx.stage, w, h);
     this.sparkles.setScale(this.ctx.stage.dpr);
   }
 

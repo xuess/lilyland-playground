@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../../core/stage';
 import type { GameContext } from '../types';
-import { createComposer, createMotes, glowSprite, mesh, SparkleBurst, starSprite, toon } from '../../core/threekit';
+import { createComposer, createMotes, glowSprite, mesh, resizeComposer, SparkleBurst, starSprite, toon } from '../../core/threekit';
 import {
   PALETTE,
   createBalloon,
@@ -743,8 +743,7 @@ export class HopGame implements Game {
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 0.8 ? 50 : 41;
     this.camera.updateProjectionMatrix();
-    this.composer.setSize(w, h);
-    this.bloom.setSize(w, h);
+    resizeComposer(this.composer, this.bloom, this.ctx.stage, w, h);
     this.sparkles.setScale(this.ctx.stage.dpr);
   }
 

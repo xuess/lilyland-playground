@@ -2,7 +2,7 @@ import type { Game } from '../../core/stage';
 import type { GameContext } from '../types';
 import { audio } from '../../core/audio';
 import { icon } from '../../ui/icons';
-import { capDPR, clamp, easeOutBack, easeOutCubic, lerp } from '../../core/utils';
+import { capCanvasDPR, clamp, easeOutBack, easeOutCubic, lerp } from '../../core/utils';
 
 const ART_SIZE = 800;
 
@@ -2132,7 +2132,7 @@ export class PuzzleGame implements Game {
   resize(w: number, h: number) {
     this.w = w;
     this.h = h;
-    this.dpr = capDPR(1.75);
+    this.dpr = capCanvasDPR(1.75, 1.25);
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
     this.cvsBg.width = this.canvas.width;

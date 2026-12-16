@@ -21,6 +21,8 @@ class App {
   finished = false;
   private t = 0;
   private last = performance.now();
+  private quality = { avg: 16.7, since: 0, window: 0, cooldown: 1.2 };
+  private qualityArmed = false;
 
   constructor() {
     this.save = new Save();
@@ -57,6 +59,8 @@ class App {
   }
 
   async start() {
+    this.qualityArmed = true;
+    this.resetQuality();
     await audio.init();
     audio.setMuted(this.save.state.muted);
     audio.setMood(this.night ? 'night' : 'day');
@@ -119,6 +123,7 @@ class App {
     }
     await this.ui.portalOff();
     this.transitioning = false;
+    this.resetQuality();
   }
 
   private disposeCurrent() {
@@ -164,6 +169,7 @@ class App {
     }
     await this.ui.portalOff();
     this.transitioning = false;
+    this.resetQuality();
     this.ui.toast('再来一次，出发！', 'refresh');
   }
 
@@ -190,6 +196,7 @@ class App {
     this.ui.focusHubItem(lastGame);
     await this.ui.portalOff();
     this.transitioning = false;
+    this.resetQuality();
   }
 
   toggleMute() {
@@ -204,6 +211,8 @@ class App {
   toggleNight() {
     this.night = !this.night;
     this.hub.setNight(this.night);
+    // 昼夜切换会重算整套材质颜色，期间掉帧不代表设备性能不足。
+    this.resetQuality();
     this.ui.setNight(this.night);
     audio.setMood(this.night ? 'night' : 'day');
     this.ui.toast(
@@ -213,11 +222,63 @@ class App {
   }
 
   onResize() {
+    this.applyResolution();
+    // 旋转 / 改窗口大小会重建后处理缓冲，给几秒缓冲再重新采样。
+    this.resetQuality();
+  }
+
+  private applyResolution() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.stage.resize(w, h);
     this.active.resize(w, h);
     if (this.active !== this.hub) this.hub.resize(w, h);
+  }
+
+  private resetQuality() {
+    this.quality.avg = 16.7;
+    this.quality.since = 0;
+    this.quality.window = 0;
+    this.quality.cooldown = 1.6;
+  }
+
+  /**
+   * 自动帧率保护：持续掉帧时逐级降低渲染分辨率。
+   *
+   * 只降不升：DPR 变化会重建全部后处理 render target，在 iPad 上可能造成
+   * 一次明显卡顿；一次会话内保持稳定比来回升降更稳妥。
+   */
+  private watchPerformance(raw: number) {
+    // 标题页的进场动画与 Hub 初次构建包含大量一次性开销，先不采样。
+    // 只有 Hub 的 3D 场景足够重，值得为它降低渲染分辨率；
+    // 2D 小游戏用 capCanvasDPR 单独控制画布，避免启动时的卡顿误伤全局 DPR。
+    if (!this.qualityArmed || this.active !== this.hub) return;
+    const q = this.quality;
+    if (document.hidden || raw > 250) {
+      q.avg = 16.7;
+      q.since = 0;
+      q.window = 0;
+      return;
+    }
+    q.avg += (Math.min(raw, 120) - q.avg) * 0.08;
+    q.since += raw / 1000;
+    if (q.since < 1.4) return;
+    if (q.cooldown > 0) {
+      q.cooldown -= raw / 1000;
+      return;
+    }
+    q.window += raw / 1000;
+    if (q.window < 1.2) return;
+    q.window = 0;
+
+    const s = this.stage;
+    if (q.avg > 20.5 && s.dpr > s.minDpr + 0.01) {
+      if (s.setDpr(s.dpr - 0.15)) {
+        this.applyResolution();
+        q.cooldown = 2.2;
+        q.avg = 17.5;
+      }
+    }
   }
 
   private registerServiceWorker() {
@@ -229,11 +290,13 @@ class App {
   }
 
   loop = (now: number) => {
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const raw = now - this.last;
+    const dt = Math.min(0.05, raw / 1000);
     this.last = now;
     this.t += dt;
     this.active.update(dt, this.t);
     this.active.render();
+    this.watchPerformance(raw);
     requestAnimationFrame(this.loop);
   };
 }

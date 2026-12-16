@@ -4,8 +4,10 @@ import {
   createComposer,
   createMotes,
   glowSprite,
+  mergeStaticMeshes,
   mesh,
   RoundedBoxGeometry,
+  resizeComposer,
   SparkleBurst,
   starSprite,
   toon,
@@ -60,6 +62,7 @@ interface Station {
   hoverK: number;
   hoverTarget: number;
   label: HTMLButtonElement;
+  labelWidth: number;
   anchor: THREE.Vector3;
   phase: number;
 }
@@ -248,7 +251,8 @@ export class HubWorld implements Game {
     this.sun = new THREE.DirectionalLight(0xfff1cf, 1.8);
     this.sun.position.set(-9, 16, 10);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.stage.isTouch ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     this.sun.shadow.camera.left = -20;
     this.sun.shadow.camera.right = 20;
     this.sun.shadow.camera.top = 20;
@@ -539,10 +543,14 @@ export class HubWorld implements Game {
     pond.position.set(-9.7, 0.2, 7.3);
     island.add(pond);
 
+    // 岛上绝大多数花草树木都是静态装饰，合并后可将数百个 draw call 压到几十个。
+    mergeStaticMeshes(island);
     this.island = island;
   }
 
   private island!: THREE.Group;
+  private desiredCam = new THREE.Vector3();
+  private desiredLook = new THREE.Vector3();
 
   private buildSkyDecor() {
     const clouds = createClouds(12, 62, 18);
@@ -563,6 +571,7 @@ export class HubWorld implements Game {
       const isle = createDistantIsland(s);
       isle.position.set(x, y, z);
       isle.rotation.y = Math.random() * 6;
+      mergeStaticMeshes(isle);
       this.scene.add(isle);
       this.islandFloat.push({ obj: isle, base: y, phase: Math.random() * 6 });
     }
@@ -700,6 +709,10 @@ export class HubWorld implements Game {
     this.carouselHit = hit;
     this.interactive.push(hit);
 
+    // 底座不旋转；旋转部分排除会单独运动的座椅、灯泡和小旗。
+    mergeStaticMeshes(group, { skip: [spin, hit] });
+    mergeStaticMeshes(spin, { skip: [...this.carouselSeats, ...this.carouselBulbs, flag] });
+
     this.updaters.push((t, dt) => {
       this.carouselBoost = Math.max(0, this.carouselBoost - dt * 0.75);
       const smooth = 1 - Math.exp(-dt * 3);
@@ -751,6 +764,8 @@ export class HubWorld implements Game {
       // floating dream orb
       const orb = new THREE.Group();
       orb.position.y = 3.55;
+      // 整个光球都在旋转/浮动，合并时跳过它和它的子树。
+      orb.userData.dynamic = true;
       stationGroup.add(orb);
 
       const ringA = mesh(
@@ -831,6 +846,9 @@ export class HubWorld implements Game {
       });
       this.ui.labelsEl.appendChild(label);
 
+      // 合并游乐屋的静态部分（底座、装饰），光球与拾取区域保持独立。
+      mergeStaticMeshes(stationGroup, { skip: [orb, hit] });
+
       const station: Station = {
         meta,
         group: stationGroup,
@@ -846,6 +864,7 @@ export class HubWorld implements Game {
         hoverK: 0,
         hoverTarget: 0,
         label,
+        labelWidth: 140,
         anchor: new THREE.Vector3(),
         phase: index * 1.37,
       };
@@ -1588,11 +1607,11 @@ export class HubWorld implements Game {
     this.pointer.y = lerp(this.pointer.y, this.pointerTarget.y, 1 - Math.exp(-dt * 3));
     const fit = this.fitFactor();
     const sway = Math.sin(time * 0.11) * 0.18;
-    const desired = this.cameraBase.clone().add(
-      new THREE.Vector3(this.pointer.x * lerp(0.65, 0.2, fit) + sway, -this.pointer.y * lerp(0.3, 0.12, fit), 0),
-    );
+    const desired = this.desiredCam.copy(this.cameraBase);
+    desired.x += this.pointer.x * lerp(0.65, 0.2, fit) + sway;
+    desired.y -= this.pointer.y * lerp(0.3, 0.12, fit);
     dampVec(this.camera.position, desired, 2.4, dt);
-    const look = this.cameraLookBase.clone();
+    const look = this.desiredLook.copy(this.cameraLookBase);
     look.x += this.pointer.x * 0.12;
     look.y += this.pointer.y * 0.06;
     this.cameraLook.lerp(look, 1 - Math.exp(-dt * 2.5));
@@ -1624,13 +1643,13 @@ export class HubWorld implements Game {
       st.label.style.left = '';
       // project label (kept inside the viewport and slightly lifted on portrait tablets)
       st.orb.getWorldPosition(st.anchor);
-      const anchor = st.anchor.clone();
+      const anchor = st.anchor;
       const lift = this.fit > 0.25 ? LABEL_LIFT[id] : 0;
       anchor.y += 1.5 + lift;
       anchor.project(this.camera);
       const w = this.stage.width;
       const h = this.stage.height;
-      const halfW = Math.max(56, (st.label.offsetWidth || 140) / 2);
+      const halfW = Math.max(56, (st.labelWidth || 140) / 2);
       const rawX = (anchor.x * 0.5 + 0.5) * w;
       const rawY = (-anchor.y * 0.5 + 0.5) * h;
       const x = clamp(rawX, halfW + 8, w - halfW - 8);
@@ -1753,9 +1772,11 @@ export class HubWorld implements Game {
       st.bug.group.rotation.y = Math.atan2(this.cameraBase.x - bx, this.cameraBase.z - bz);
     }
 
-    this.composer.setSize(w, h);
-    this.bloom.setSize(w, h);
+    resizeComposer(this.composer, this.bloom, this.stage, w, h);
     this.sparkles.setScale(this.stage.dpr);
+    this.stations.forEach((st) => {
+      st.labelWidth = st.label.offsetWidth || 140;
+    });
   }
 
   dispose() {

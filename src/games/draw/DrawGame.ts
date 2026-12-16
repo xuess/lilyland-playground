@@ -2,7 +2,7 @@ import type { Game } from '../../core/stage';
 import type { GameContext } from '../types';
 import { audio } from '../../core/audio';
 import { icon } from '../../ui/icons';
-import { capDPR, clamp } from '../../core/utils';
+import { capCanvasDPR, clamp } from '../../core/utils';
 
 type ToolId = 'rainbow' | 'star' | 'bubble' | 'flower' | 'eraser';
 
@@ -652,7 +652,7 @@ export class DrawGame implements Game {
   resize(w: number, h: number) {
     this.w = w;
     this.h = h;
-    this.dpr = capDPR(2);
+    this.dpr = capCanvasDPR(2);
     this.bg.width = Math.round(w * this.dpr);
     this.bg.height = Math.round(h * this.dpr);
     this.canvas.width = Math.round(w * this.dpr);

@@ -9,6 +9,7 @@ import {
   glowSprite,
   mesh,
   RoundedBoxGeometry,
+  resizeComposer,
   SparkleBurst,
   starSprite,
   toon,
@@ -1589,8 +1590,7 @@ export class BuildGame implements Game {
     this.camera.updateProjectionMatrix();
     this.camBase.set(lerp(0.8, 0.0, this.fit), lerp(7.2, 10.4, this.fit), lerp(19.6, 32.0, this.fit));
     this.camLook.set(0, lerp(6.3, 6.9, this.fit), 0);
-    this.composer.setSize(w, h);
-    this.bloom.setSize(w, h);
+    resizeComposer(this.composer, this.bloom, this.ctx.stage, w, h);
     this.sparkles.setScale(this.ctx.stage.dpr);
   }
 

@@ -118,5 +118,17 @@ export class Tweens {
   }
 }
 
+export const IS_TOUCH =
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 1);
+
 export const capDPR = (max = 2) =>
   Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, max);
+
+/**
+ * 2D 画布（涂鸦 / 拼图）在触屏上限制到 1.5 倍，整屏逐帧重绘的拼图更低。
+ * 810×1080 的页面在 DPR 2 时画布接近 350 万像素，iPad 合成这么大的图层
+ * 很容易掉帧，也会增加短暂黑屏的风险。
+ */
+export const capCanvasDPR = (max = 2, touchMax = 1.5) =>
+  capDPR(IS_TOUCH ? Math.min(max, touchMax) : max);

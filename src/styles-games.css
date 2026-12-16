@@ -102,8 +102,6 @@
   letter-spacing: 0.04em;
   white-space: nowrap;
   pointer-events: none !important;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   box-shadow: 0 8px 20px rgba(90, 58, 104, 0.15);
   transition: opacity 0.6s ease;
 }
@@ -173,8 +171,6 @@
   background: rgba(255, 251, 242, 0.9);
   border: 2px solid rgba(255, 255, 255, 0.98);
   box-shadow: 0 16px 36px rgba(82, 52, 102, 0.22), inset 0 1px 0 #fff;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   pointer-events: auto;
   z-index: 3;
 }
@@ -292,8 +288,6 @@
   background: rgba(255, 251, 242, 0.8);
   border: 2px solid rgba(255, 255, 255, 0.95);
   box-shadow: 0 12px 26px rgba(82, 52, 102, 0.18);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   pointer-events: auto;
   z-index: 3;
 }
@@ -452,8 +446,6 @@
   background: rgba(255, 250, 240, 0.9);
   border: 2px solid rgba(255, 255, 255, 0.96);
   box-shadow: 0 16px 36px rgba(12, 8, 40, 0.4), inset 0 1px 0 #fff;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   pointer-events: auto;
   z-index: 3;
 }
@@ -575,8 +567,6 @@
   letter-spacing: 0.04em;
   white-space: nowrap;
   pointer-events: none !important;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 
 @media (max-width: 720px) {
@@ -656,8 +646,6 @@
   font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   white-space: nowrap;
   text-shadow: 0 1px 3px rgba(20, 10, 50, 0.4);
 }
@@ -825,8 +813,6 @@
   background: rgba(38, 24, 86, 0.4);
   border: 2px solid rgba(255, 255, 255, 0.28);
   box-shadow: 0 18px 42px rgba(12, 6, 44, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   pointer-events: auto;
   z-index: 4;
 }
@@ -909,8 +895,6 @@
   letter-spacing: 0.04em;
   white-space: nowrap;
   pointer-events: none !important;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   transition: opacity 0.8s ease;
 }
 
@@ -1048,8 +1032,6 @@
   border-radius: 999px;
   background: rgba(18, 16, 58, 0.42);
   border: 1.5px solid rgba(255, 255, 255, 0.24);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   pointer-events: none !important;
 }
 
@@ -1094,8 +1076,6 @@
   background: rgba(42, 34, 104, 0.55);
   border: 2.5px solid rgba(255, 255, 255, 0.72);
   box-shadow: 0 6px 0 rgba(10, 8, 40, 0.5), 0 12px 24px rgba(8, 6, 36, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
 }
 
@@ -1164,8 +1144,6 @@
   letter-spacing: 0.03em;
   white-space: nowrap;
   pointer-events: none !important;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   transition: opacity 0.9s ease;
 }
 
@@ -1261,8 +1239,6 @@
   background: rgba(255, 250, 240, 0.82);
   border: 2px solid rgba(255, 255, 255, 0.95);
   box-shadow: 0 8px 22px rgba(92, 58, 108, 0.14);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   pointer-events: none !important;
   z-index: 2;
 }
@@ -1345,8 +1321,6 @@
   letter-spacing: 0.03em;
   white-space: nowrap;
   box-shadow: 0 8px 20px rgba(90, 58, 104, 0.14);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   pointer-events: none !important;
   transition: opacity 0.9s ease;
   z-index: 2;
@@ -1444,8 +1418,6 @@
   background: rgba(255, 250, 240, 0.88);
   border: 2px solid rgba(255, 255, 255, 0.96);
   box-shadow: 0 14px 32px rgba(84, 54, 102, 0.22), inset 0 1px 0 #fff;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -448,6 +449,219 @@ export function createComposer(
   composer.addPass(grade);
   composer.addPass(new OutputPass());
   return { composer, bloom, grade };
+}
+
+/**
+ * 将静态小装饰合并成少量网格，显著减少 iPad 上的 draw call。
+ *
+ * 只处理不透明、非交互、非动画的普通 Mesh；带有 userData.update /
+ * userData.baseY / userData.dynamic 的节点会连同其子树被跳过。
+ * 传入的 skip 中的对象（例如会旋转或缩放的整组）也会被跳过。
+ */
+export function mergeStaticMeshes(
+  root: THREE.Object3D,
+  opts: { skip?: Iterable<THREE.Object3D> } = {},
+) {
+  const skip = new Set(opts.skip ?? []);
+  root.updateWorldMatrix(true, true);
+  const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+  });
+  const before = meshes.length;
+  if (before < 2) return { before, after: before, groups: 0 };
+
+  const isAnimated = (mesh: THREE.Object3D) => {
+    for (let p: THREE.Object3D | null = mesh; p && p !== root; p = p.parent) {
+      const d = p.userData as Record<string, unknown>;
+      if (skip.has(p) || d.dynamic === true || typeof d.update === 'function' || d.baseY !== undefined) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  interface Group {
+    meshes: THREE.Mesh[];
+    material: THREE.Material;
+    castShadow: boolean;
+    receiveShadow: boolean;
+    useVertexColor: boolean;
+  }
+  const groups = new Map<string, Group>();
+
+  for (const m of meshes) {
+    if (isAnimated(m)) continue;
+    const mat = m.material;
+    if (Array.isArray(mat)) continue;
+    if (
+      !mat ||
+      (!(mat as THREE.MeshToonMaterial).isMeshToonMaterial &&
+        !(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial &&
+        !(mat as THREE.MeshBasicMaterial).isMeshBasicMaterial)
+    ) {
+      continue;
+    }
+    if (mat.transparent || mat.opacity < 0.999 || mat.depthWrite === false) continue;
+    if (mat.blending !== THREE.NormalBlending) continue;
+    const g = m.geometry;
+    if (!g || !g.attributes.position) continue;
+    if (Object.keys(g.morphAttributes).length > 0) continue;
+    if (!m.visible) continue;
+
+    const mm = mat as THREE.Material & {
+      color?: THREE.Color;
+      emissive?: THREE.Color;
+      emissiveIntensity?: number;
+      map?: THREE.Texture;
+      gradientMap?: THREE.Texture;
+      alphaMap?: THREE.Texture;
+      emissiveMap?: THREE.Texture;
+      normalMap?: THREE.Texture;
+      roughnessMap?: THREE.Texture;
+      metalnessMap?: THREE.Texture;
+      aoMap?: THREE.Texture;
+      lightMap?: THREE.Texture;
+      envMap?: THREE.Texture;
+      vertexColors?: boolean;
+      flatShading?: boolean;
+      fog?: boolean;
+      toneMapped?: boolean;
+      roughness?: number;
+      metalness?: number;
+    };
+    // 把材质颜色烘焙进顶点色，这样颜色不同的花草也能合并到同一次 draw call。
+    // 已有顶点色或没有 color 的材质保持原样分组。
+    const useVertexColor = !!mm.color && !mm.vertexColors;
+    const attrNames = Object.keys(g.attributes);
+    if (useVertexColor) attrNames.push('color');
+    const attrs = [...new Set(attrNames)].sort().join(',');
+    const key = [
+      mat.type,
+      useVertexColor ? 'vc' : mm.color?.getHexString() ?? '',
+      mm.emissive?.getHexString() ?? '',
+      mm.emissiveIntensity ?? '',
+      mm.roughness ?? '',
+      mm.metalness ?? '',
+      mat.side,
+      mat.opacity,
+      mat.alphaTest,
+      mat.depthTest ? 1 : 0,
+      mat.depthWrite ? 1 : 0,
+      mat.blending,
+      mm.vertexColors ? 1 : 0,
+      mm.flatShading ? 1 : 0,
+      mm.fog === false ? 0 : 1,
+      mm.toneMapped === false ? 0 : 1,
+      mm.map?.uuid ?? '',
+      mm.gradientMap?.uuid ?? '',
+      mm.alphaMap?.uuid ?? '',
+      mm.emissiveMap?.uuid ?? '',
+      mm.normalMap?.uuid ?? '',
+      mm.roughnessMap?.uuid ?? '',
+      mm.metalnessMap?.uuid ?? '',
+      mm.aoMap?.uuid ?? '',
+      mm.lightMap?.uuid ?? '',
+      mm.envMap?.uuid ?? '',
+      m.castShadow ? 1 : 0,
+      m.receiveShadow ? 1 : 0,
+      g.index ? 'i' : 'n',
+      attrs,
+    ].join('|');
+
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        meshes: [],
+        material: mat,
+        castShadow: m.castShadow,
+        receiveShadow: m.receiveShadow,
+        useVertexColor,
+      };
+      groups.set(key, group);
+    }
+    group.meshes.push(m);
+  }
+
+  let mergedGroups = 0;
+
+  for (const group of groups.values()) {
+    if (group.meshes.length < 2) continue;
+    const geometries: THREE.BufferGeometry[] = [];
+    for (const m of group.meshes) {
+      const g = m.geometry.clone();
+      const local = new THREE.Matrix4().multiplyMatrices(rootInv, m.matrixWorld);
+      g.applyMatrix4(local);
+      g.clearGroups();
+      if (group.useVertexColor) {
+        const color = (m.material as THREE.MeshToonMaterial).color;
+        const count = g.attributes.position.count;
+        const arr = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          arr[i * 3] = color.r;
+          arr[i * 3 + 1] = color.g;
+          arr[i * 3 + 2] = color.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      }
+      geometries.push(g);
+    }
+    let merged: THREE.BufferGeometry | null = null;
+    try {
+      merged = mergeGeometries(geometries, false);
+    } catch {
+      merged = null;
+    }
+    geometries.forEach((g) => g.dispose());
+    if (!merged) continue;
+
+    let mergedMaterial = group.material;
+    if (group.useVertexColor) {
+      const cloned = group.material.clone() as THREE.MeshToonMaterial;
+      cloned.color.setRGB(1, 1, 1);
+      cloned.vertexColors = true;
+      cloned.needsUpdate = true;
+      mergedMaterial = cloned;
+    }
+
+    const mergedMesh = new THREE.Mesh(merged, mergedMaterial);
+    mergedMesh.name = 'merged-static';
+    mergedMesh.castShadow = group.castShadow;
+    mergedMesh.receiveShadow = group.receiveShadow;
+    mergedMesh.matrixAutoUpdate = false;
+    root.add(mergedMesh);
+    mergedGroups++;
+
+    // 不销毁被替换的材质/几何体：它们可能同时被合并组之外的对象引用，
+    // 误销毁会在 iPad 上表现为某些部件突然变黑或消失。这些资源在首次渲染前
+    // 就被合并，尚未上传 GPU，交给 GC 即可。
+    for (const m of group.meshes) m.removeFromParent();
+  }
+
+  root.updateMatrixWorld(true);
+  let after = 0;
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) after++;
+  });
+  return { before, after, groups: mergedGroups };
+}
+
+/** 在 DPR / 窗口尺寸变化后同步 composer 与 bloom 的尺寸。 */
+export function resizeComposer(
+  composer: EffectComposer,
+  bloom: UnrealBloomPass,
+  stage: { dpr: number; bloomScale: number },
+  w: number,
+  h: number,
+) {
+  composer.setPixelRatio(stage.dpr);
+  composer.setSize(w, h);
+  bloom.setSize(
+    Math.max(1, Math.round(w * stage.bloomScale)),
+    Math.max(1, Math.round(h * stage.bloomScale)),
+  );
 }
 
 export function disposeScene(scene: THREE.Scene) {
